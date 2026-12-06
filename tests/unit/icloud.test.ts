@@ -162,7 +162,10 @@ describe("iCloud sync (server, fake iCloud)", () => {
   it("time blocks go to an Orbit calendar in iCloud, and edits and deletes there come back", async () => {
     const id = (await accounts(db).findOne({ userId }))!._id;
     const sync = async () => syncAccount(db, (await accounts(db).findOne({ _id: id }))!);
-    const start = Date.parse("2026-11-20T09:00:00Z");
+    // Sync only covers recent and upcoming blocks, so the test uses a day just ahead of today.
+    const day = new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10);
+    const compactDay = day.replace(/-/g, "");
+    const start = Date.parse(`${day}T09:00:00Z`);
     const m = (entityId: string, fields: object | null) => ({
       mutationId: `m${Math.random().toString(36).slice(2, 14)}`,
       entity: "timeBlocks" as const,
@@ -190,15 +193,13 @@ describe("iCloud sync (server, fake iCloud)", () => {
     orbit.objects.set(
       href,
       ics
-        .replace(/DTSTART:\d{8}T\d{6}Z/, "DTSTART:20261120T130000Z")
-        .replace(/DTEND:\d{8}T\d{6}Z/, "DTEND:20261120T140000Z")
+        .replace(/DTSTART:\d{8}T\d{6}Z/, `DTSTART:${compactDay}T130000Z`)
+        .replace(/DTEND:\d{8}T\d{6}Z/, `DTEND:${compactDay}T140000Z`)
         .replace(/LAST-MODIFIED:\d{8}T\d{6}Z/, `LAST-MODIFIED:${later}`),
     );
     fakeCaldavState.version++;
     await sync();
-    expect((await live("timeBlocks")).map((b) => new Date(b.start).toISOString())).toEqual([
-      "2026-11-20T13:00:00.000Z",
-    ]);
+    expect((await live("timeBlocks")).map((b) => new Date(b.start).toISOString())).toEqual([`${day}T13:00:00.000Z`]);
 
     // Deleted there: gone here.
     orbit.objects.delete(href);
